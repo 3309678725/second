@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tank Battle</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background-color: #222;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+        }
+        
+        #gameContainer {
+            position: relative;
+        }
+        
+        #gameCanvas {
+            border: 2px solid #444;
+            background-color: #335;
+        }
+        
+        #ui {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: white;
+            font-size: 18px;
+            text-shadow: 1px 1px 2px black;
+        }
+        
+        #gameOver {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            display: none;
+        }
+        
+        #restartButton {
+            margin-top: 15px;
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+        }
+        
+        #restartButton:hover {
+            background-color: #45a049;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        <div id="ui">
+            <div>Enemies: <span id="enemyCount">15</span></div>
+            <div>Health: <span id="playerHealth">100</span></div>
+            <div>Controls: WSAD to move, SPACE to fire, P to pause, R to restart</div>
+        </div>
+        <div id="gameOver">
+            <h2 id="gameResult">Game Over</h2>
+            <p id="resultText">You were defeated!</p>
+            <button id="restartButton">Restart Game</button>
+        </div>
+    </div>
+
+    <script>
+        // Game constants
+        const PLAYER_SIZE = 30;
+        const ENEMY_SIZE = 25;
+        const BULLET_SIZE = 5;
+        const PLAYER_SPEED = 5;
+        const ENEMY_SPEED = 2;
+        const BULLET_SPEED = 7;
+        const SPAWN_INTERVAL = 2000; // 2 seconds between spawns
+        const TOTAL_ENEMIES = 15;
+        const SPAWN_POINTS = [
+            {x: 50, y: 50},
+            {x: 750, y: 50},
+            {x: 400, y: 550}
+        ];
+        
+        // Game state
+        let gameState = {
+            player: {
+                x: 400,
+                y: 300,
+                width: PLAYER_SIZE,
+                height: PLAYER_SIZE,
+                health: 100,
+                speed: PLAYER_SPEED
+            },
+            enemies: [],
+            bullets: [],
+            keys: {},
+            gameRunning: true,
+            gamePaused: false,
+            enemiesSpawned: 0,
+            enemiesDefeated: 0,
+            spawnTimer: 0,
+            gameOver: false,
+            victory: false
+        };
+
+        // Canvas setup
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const enemyCountElement = document.getElementById('enemyCount');
+        const playerHealthElement = document.getElementById('playerHealth');
+        const gameOverElement = document.getElementById('gameOver');
+        const gameResultElement = document.getElementById('gameResult');
+        const resultTextElement = document.getElementById('resultText');
+        const restartButton = document.getElementById('restartButton');
+
+        // Initialize game
+        function initGame() {
+            gameState = {
+                player: {
+                    x: 400,
+                    y: 300,
+                    width: PLAYER_SIZE,
+                    height: PLAYER_SIZE,
+                    health: 100,
+                    speed: PLAYER_SPEED
+                },
+                enemies: [],
+                bullets: [],
+                keys: {},
+                gameRunning: true,
+                gamePaused: false,
+                enemiesSpawned: 0,
+                enemiesDefeated: 0,
+                spawnTimer: 0,
+                gameOver: false,
+                victory: false
+            };
+            
+            updateUI();
+            gameOverElement.style.display = 'none';
+        }
+
+        // Update UI elements
+        function updateUI() {
+            enemyCountElement.textContent = TOTAL_ENEMIES - gameState.enemiesDefeated;
+            playerHealthElement.textContent = gameState.player.health;
+        }
+
+        // Spawn an enemy
+        function spawnEnemy() {
+            if (gameState.enemiesSpawned < TOTAL_ENEMIES && !gameState.gameOver) {
+                // Select a random spawn point
+                const spawnPoint = SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)];
+                
+                // Create enemy object
+                const enemy = {
+                    x: spawnPoint.x,
+                    y: spawnPoint.y,
+                    width: ENEMY_SIZE,
+                    height: ENEMY_SIZE,
+                    health: 100,
+                    speed: ENEMY_SPEED,
+                    color: '#FF4444'
+                };
+                
+                gameState.enemies.push(enemy);
+                gameState.enemiesSpawned++;
+                
+                // Check for victory condition
+                if (gameState.enemiesSpawned === TOTAL_ENEMIES && gameState.enemies.length === 0) {
+                    gameState.victory = true;
+                    gameState.gameOver = true;
+                    gameResultElement.textContent = 'Victory!';
+                    resultTextElement.textContent = 'You defeated all enemies!';
+                    gameOverElement.style.display = 'block';
+                }
+            }
+        }
+
+        // Handle keyboard input
+        window.addEventListener('keydown', (e) => {
+            gameState.keys[e.key.toLowerCase()] = true;
+            
+            // Pause game with P key
+            if (e.key.toLowerCase() === 'p') {
+                gameState.gamePaused = !gameState.gamePaused;
+            }
+            
+            // Restart game with R key
+            if (e.key.toLowerCase() === 'r') {
+                initGame();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            gameState.keys[e.key.toLowerCase()] = false;
+        });
+
+        // Fire bullet
+        function fireBullet() {
+            // Only fire if space is pressed and game is running
+            if (gameState.keys[' '] && !gameState.gamePaused && !gameState.gameOver) {
+                // Create bullet at player position
+                const bullet = {
+                    x: gameState.player.x + PLAYER_SIZE / 2,
+                    y: gameState.player.y + PLAYER_SIZE / 2,
+                    width: BULLET_SIZE,
+                    height: BULLET_SIZE,
+                    speed: BULLET_SPEED,
+                    angle: 0 // We'll calculate angle based on movement direction
+                };
+                
+                // Calculate angle based on movement keys
+                let angle = 0;
+                if (gameState.keys['w']) angle = -Math.PI/2;
+                if (gameState.keys['s']) angle = Math.PI/2;
+                if (gameState.keys['a']) angle = Math.PI;
+                if (gameState.keys['d']) angle = 0;
+                
+                // If multiple directions, prioritize vertical
+                if (gameState.keys['w'] && gameState.keys['d']) angle = -Math.PI/4;
+                if (gameState.keys['w'] && gameState.keys['a']) angle = -3*Math.PI/4;
+                if (gameState.keys['s'] && gameState.keys['d']) angle = Math.PI/4;
+                if (gameState.keys['s'] && gameState.keys['a']) angle = 3*Math.PI/4;
+                
+                bullet.angle = angle;
+                
+                // Calculate velocity components
+                bullet.vx = Math.cos(angle) * bullet.speed;
+                bullet.vy = Math.sin(angle) * bullet.speed;
+                
+                gameState.bullets.push(bullet);
+            }
+        }
+
+        // Update game state
+        function update() {
+            if (gameState.gamePaused || gameState.gameOver) return;
+            
+            // Move player based on keys
+            if (gameState.keys['w'] && gameState.player.y > 0) {
+                gameState.player.y -= gameState.player.speed;
+            }
+            if (gameState.keys['s'] && gameState.player.y < canvas.height - gameState.player.height) {
+                gameState.player.y += gameState.player.speed;
+            }
+            if (gameState.keys['a'] && gameState.player.x > 0) {
+                gameState.player.x -= gameState.player.speed;
+            }
+            if (gameState.keys['d'] && gameState.player.x < canvas.width - gameState.player.width) {
+                gameState.player.x += gameState.player.speed;
+            }
+            
+            // Fire bullet
+            fireBullet();
+            
+            // Move bullets
+            for (let i = gameState.bullets.length - 1; i >= 0; i--) {
+                const bullet = gameState.bullets[i];
+                bullet.x += bullet.vx;
+                bullet.y += bullet.vy;
+                
+                // Remove bullets that go off-screen
+                if (bullet.x < 0 || bullet.x > canvas.width || 
+                    bullet.y < 0 || bullet.y > canvas.height) {
+                    gameState.bullets.splice(i, 1);
+                    continue;
+                }
+                
+                // Check for collisions with enemies
+                for (let j = gameState.enemies.length - 1; j >= 0; j--) {
+                    const enemy = gameState.enemies[j];
+                    
+                    if (bullet.x > enemy.x && bullet.x < enemy.x + enemy.width &&
+                        bullet.y > enemy.y && bullet.y < enemy.y + enemy.height) {
+                        // Remove bullet and enemy
+                        gameState.bullets.splice(i, 1);
+                        gameState.enemies.splice(j, 1);
+                        gameState.enemiesDefeated++;
+                        
+                        // Update UI
+                        updateUI();
+                        
+                        // Check for victory
+                        if (gameState.enemiesDefeated === TOTAL_ENEMIES) {
+                            gameState.victory = true;
+                            gameState.gameOver = true;
+                            gameResultElement.textContent = 'Victory!';
+                            resultTextElement.textContent = 'You defeated all enemies!';
+                            gameOverElement.style.display = 'block';
+                        }
+                        
+                        break;
+                    }
+                }
+            }
+            
+            // Move enemies towards player
+            for (const enemy of gameState.enemies) {
+                // Calculate direction to player
+                const dx = gameState.player.x - enemy.x;
+                const dy = gameState.player.y - enemy.y;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+                
+                // Normalize and apply speed
+                if (dist > 0) {
+                    enemy.x += (dx / dist) * enemy.speed;
+                    enemy.y += (dy / dist) * enemy.speed;
+                }
+                
+                // Check for collision with player
+                if (enemy.x < gameState.player.x + gameState.player.width &&
+                    enemy.x + enemy.width > gameState.player.x &&
+                    enemy.y < gameState.player.y + gameState.player.height &&
+                    enemy.y + enemy.height > gameState.player.y) {
+                    
+                    // Player takes damage
+                    gameState.player.health -= 1;
+                    updateUI();
+                    
+                    // Check for player death
+                    if (gameState.player.health <= 0) {
+                        gameState.gameOver = true;
+                        gameResultElement.textContent = 'Game Over';
+                        resultTextElement.textContent = 'You were defeated!';
+                        gameOverElement.style.display = 'block';
+                    }
+                }
+            }
+            
+            // Handle enemy spawning
+            gameState.spawnTimer++;
+            if (gameState.spawnTimer * (1000/60) >= SPAWN_INTERVAL && 
+                gameState.enemiesSpawned < TOTAL_ENEMIES) {
+                spawnEnemy();
+                gameState.spawnTimer = 0;
+            }
+        }
+
+        // Draw everything
+        function draw() {
+            // Clear canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw player
+            ctx.fillStyle = '#4CAF50';
+            ctx.fillRect(gameState.player.x, gameState.player.y, 
+                         gameState.player.width, gameState.player.height);
+            
+            // Draw player direction indicator
+            ctx.fillStyle = '#FFFFFF';
+            ctx.beginPath();
+            ctx.arc(
+                gameState.player.x + gameState.player.width/2,
+                gameState.player.y + gameState.player.height/2,
+                5, 0, Math.PI * 2
+            );
+            ctx.fill();
+            
+            // Draw enemies
+            for (const enemy of gameState.enemies) {
+                ctx.fillStyle = enemy.color;
+                ctx.fillRect(enemy.x, enemy.y, enemy.width, enemy.height);
+                
+                // Draw enemy health bar
+                ctx.fillStyle = '#FF0000';
+                ctx.fillRect(enemy.x, enemy.y - 10, enemy.width, 5);
+                ctx.fillStyle = '#00FF00';
+                ctx.fillRect(enemy.x, enemy.y - 10, enemy.width * (enemy.health / 100), 5);
+            }
+            
+            // Draw bullets
+            ctx.fillStyle = '#FFFF00';
+            for (const bullet of gameState.bullets) {
+                ctx.beginPath();
+                ctx.arc(bullet.x, bullet.y, bullet.width, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            
+            // Draw pause indicator
+            if (gameState.gamePaused && !gameState.gameOver) {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                ctx.font = '48px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('PAUSED', canvas.width / 2, canvas.height / 2);
+            }
+        }
+
+        // Game loop
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Restart button event
+        restartButton.addEventListener('click', initGame);
+
+        // Start the game
+        initGame();
+        gameLoop();
+    </script>
+</body>
+</html>
